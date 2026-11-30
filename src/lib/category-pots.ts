@@ -1,6 +1,7 @@
 import {
   calculateAdaptiveDailyLimit,
   calculateRemainingDays,
+  getClampedSemiMonthlyDays,
   getJakartaCalendarParts,
   type AllowanceCycle,
   type ReserveMode,
@@ -73,13 +74,14 @@ export function getCyclePeriodInfo(
   today: Date = new Date(),
   cycle: AllowanceCycle = "monthly",
   paydayDay: number = 1,
-  paydayWeekday: number = 1
+  paydayWeekday: number = 1,
+  secondPaydayDay: number = 15
 ): CyclePeriodInfo {
   const { year, monthIndex: month, day } = getJakartaCalendarParts(today);
   const startTodayUtcMs = Date.UTC(year, month, day);
 
   if (cycle === "weekly") {
-    const remainingDays = calculateRemainingDays(today, paydayDay, "weekly", paydayWeekday);
+    const remainingDays = calculateRemainingDays(today, paydayDay, "weekly", paydayWeekday, secondPaydayDay);
     const periodEndDate = new Date(Date.UTC(year, month, day + remainingDays - 1));
     const periodStartDate = new Date(
       Date.UTC(
@@ -103,7 +105,7 @@ export function getCyclePeriodInfo(
     const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     const periodStartDate = new Date(Date.UTC(year, month, 1));
     const periodEndDate = new Date(Date.UTC(year, month, lastDay));
-    const remainingDays = calculateRemainingDays(today, paydayDay, "flexible", paydayWeekday);
+    const remainingDays = calculateRemainingDays(today, paydayDay, "flexible", paydayWeekday, secondPaydayDay);
     return {
       periodKey: `${year}-${String(month + 1).padStart(2, "0")}`,
       periodStart: toUtcIsoDate(periodStartDate),
@@ -111,6 +113,53 @@ export function getCyclePeriodInfo(
       cycleDays: lastDay,
       remainingDays,
     };
+  }
+
+  if (cycle === "semi_monthly") {
+    const [d1, d2] = getClampedSemiMonthlyDays(year, month, paydayDay, secondPaydayDay);
+    if (d1 !== d2) {
+      let startDate: Date;
+      let nextPaydayDate: Date;
+
+      if (day < d1) {
+        const [, prevD2] = getClampedSemiMonthlyDays(year, month - 1, paydayDay, secondPaydayDay);
+        startDate = new Date(Date.UTC(year, month - 1, prevD2));
+        nextPaydayDate = new Date(Date.UTC(year, month, d1));
+      } else if (day < d2) {
+        startDate = new Date(Date.UTC(year, month, d1));
+        nextPaydayDate = new Date(Date.UTC(year, month, d2));
+      } else {
+        const [nextD1] = getClampedSemiMonthlyDays(year, month + 1, paydayDay, secondPaydayDay);
+        startDate = new Date(Date.UTC(year, month, d2));
+        nextPaydayDate = new Date(Date.UTC(year, month + 1, nextD1));
+      }
+
+      const endDate = new Date(
+        Date.UTC(
+          nextPaydayDate.getUTCFullYear(),
+          nextPaydayDate.getUTCMonth(),
+          nextPaydayDate.getUTCDate() - 1
+        )
+      );
+      const cycleDays = Math.max(
+        1,
+        Math.round((nextPaydayDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
+      );
+      const remainingDays = Math.max(
+        1,
+        Math.round((nextPaydayDate.getTime() - startTodayUtcMs) / (1000 * 60 * 60 * 24))
+      );
+      const periodStart = toUtcIsoDate(startDate);
+      const periodEnd = toUtcIsoDate(endDate);
+
+      return {
+        periodKey: `${periodStart}_${periodEnd}`,
+        periodStart,
+        periodEnd,
+        cycleDays,
+        remainingDays,
+      };
+    }
   }
 
   // Monthly cycle berdasarkan paydayDay (clamp ke hari terakhir bulan bila tanggal gajian 29/30/31)
@@ -534,12 +583,13 @@ export function getPreviousCyclePeriodInfo(
   today: Date = new Date(),
   cycle: AllowanceCycle = "monthly",
   paydayDay: number = 1,
-  paydayWeekday: number = 1
+  paydayWeekday: number = 1,
+  secondPaydayDay: number = 15
 ): CyclePeriodInfo {
-  const current = getCyclePeriodInfo(today, cycle, paydayDay, paydayWeekday);
+  const current = getCyclePeriodInfo(today, cycle, paydayDay, paydayWeekday, secondPaydayDay);
   const [y, m, d] = current.periodStart.split("-").map((n) => parseInt(n, 10));
   const dayBeforeStart = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) - 1));
-  return getCyclePeriodInfo(dayBeforeStart, cycle, paydayDay, paydayWeekday);
+  return getCyclePeriodInfo(dayBeforeStart, cycle, paydayDay, paydayWeekday, secondPaydayDay);
 }
 
 /**

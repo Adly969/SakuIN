@@ -97,6 +97,7 @@ export async function getLockedCategoryDeductionsForUser(params: {
   cycle: AllowanceCycle;
   paydayDay: number;
   paydayWeekday: number;
+  secondPaydayDay?: number;
 }): Promise<{ currentRemaining: number; todayStartRemaining: number }> {
   const userPots = await db.query.categoryPots.findMany({
     where: and(
@@ -114,7 +115,8 @@ export async function getLockedCategoryDeductionsForUser(params: {
     params.today || new Date(),
     params.cycle,
     params.paydayDay,
-    params.paydayWeekday
+    params.paydayWeekday,
+    params.secondPaydayDay ?? 15
   );
 
   const [periodOverrides, periodExpenses] = await Promise.all([

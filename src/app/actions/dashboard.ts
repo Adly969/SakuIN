@@ -18,6 +18,7 @@ import {
   formatIndonesianDate,
   calculateRemainingDays,
   calculateAdaptiveDailyLimit,
+  getScheduledPaydayInfo,
   getSpendingStatus,
   summarizeAccountBalances,
   type AllowanceCycle,
@@ -57,13 +58,20 @@ export async function getDashboardDataAction() {
 
     const allowance = Number(userProfile?.monthlyAllowance || 0);
     const paydayDay = userProfile?.paydayDay || 1;
+    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
     const reserveValue = Number(userProfile?.reserveValue || 0);
 
     // 3. Sisa Hari Hingga Gajian / Reset Berikutnya
-    const remainingDays = calculateRemainingDays(today, paydayDay, allowanceCycle, paydayWeekday);
+    const remainingDays = calculateRemainingDays(
+      today,
+      paydayDay,
+      allowanceCycle,
+      paydayWeekday,
+      secondPaydayDay
+    );
 
     // 4. Ambil Transaksi Riil Pengguna dari Database
     type TransactionItem = typeof transactions.$inferSelect & {
@@ -213,6 +221,7 @@ export async function getDashboardDataAction() {
           cycle: allowanceCycle,
           paydayDay,
           paydayWeekday,
+          secondPaydayDay,
         })
       : { currentRemaining: 0, todayStartRemaining: 0 };
 
@@ -255,8 +264,20 @@ export async function getDashboardDataAction() {
     const savedPotsCount = savedPotsWithAlloc.length;
     const hasSavedPots = savedPotsCount > 0;
 
-    const currentPeriodInfo = getCyclePeriodInfo(today, allowanceCycle, paydayDay, paydayWeekday);
-    const prevPeriodInfo = getPreviousCyclePeriodInfo(today, allowanceCycle, paydayDay, paydayWeekday);
+    const currentPeriodInfo = getCyclePeriodInfo(
+      today,
+      allowanceCycle,
+      paydayDay,
+      paydayWeekday,
+      secondPaydayDay
+    );
+    const prevPeriodInfo = getPreviousCyclePeriodInfo(
+      today,
+      allowanceCycle,
+      paydayDay,
+      paydayWeekday,
+      secondPaydayDay
+    );
 
     const profileCreatedKey = userProfile?.createdAt
       ? getJakartaDateKey(new Date(userProfile.createdAt))
@@ -453,19 +474,21 @@ export async function getDashboardDataAction() {
     }
 
     const { day: jakartaDay, weekday: jakartaWeekday } = getJakartaDayAndWeekday(today);
+    const scheduledPayday = getScheduledPaydayInfo({
+      monthlyAllowance: allowance,
+      cycle: allowanceCycle,
+      today,
+      paydayDay,
+      secondPaydayDay,
+      paydayWeekday,
+    });
     const isPayday =
       allowanceCycle === "weekly"
         ? jakartaWeekday === paydayWeekday
-        : allowanceCycle === "monthly"
-        ? jakartaDay === paydayDay || jakartaDay === 1
+        : allowanceCycle === "monthly" || allowanceCycle === "semi_monthly"
+        ? scheduledPayday.isScheduledPayday || jakartaDay === 1
         : false;
 
-    const isExactScheduledPayday =
-      allowanceCycle === "weekly"
-        ? jakartaWeekday === paydayWeekday
-        : allowanceCycle === "monthly"
-        ? jakartaDay === paydayDay
-        : false;
     const hasIncomeToday = userTransactions.some(
       (tx) => tx.type === "income" && tx.occurredOn === todayKey
     );
@@ -473,14 +496,15 @@ export async function getDashboardDataAction() {
     const paydayPrompt =
       Boolean(userId) &&
       allowance > 0 &&
-      isExactScheduledPayday &&
+      scheduledPayday.isScheduledPayday &&
       !hasIncomeToday &&
       profileCreatedKey < todayKey
         ? {
             dateKey: todayKey,
             dateLabel: dateInfo.short,
             cycle: allowanceCycle,
-            suggestedAmount: allowance,
+            suggestedAmount: scheduledPayday.suggestedAmount,
+            installmentLabel: scheduledPayday.installmentLabel,
             hasSavedPots,
             savedPotsCount,
           }
@@ -716,6 +740,7 @@ export async function getDashboardDataAction() {
         totalSavedMonth,
         budgetUsedPercent,
         paydayDay,
+        secondPaydayDay,
         allowanceCycle,
         paydayWeekday,
         reserveMode,

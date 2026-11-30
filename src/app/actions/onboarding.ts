@@ -19,13 +19,19 @@ const onboardingSchema = z.object({
     .number()
     .min(0, "Nominal uang kiriman tidak boleh negatif")
     .max(100000000, "Nominal melebihi batas wajar"),
-  allowanceCycle: z.enum(["monthly", "weekly", "flexible"]).default("monthly"),
+  allowanceCycle: z.enum(["monthly", "semi_monthly", "weekly", "flexible"]).default("monthly"),
   paydayDay: z
     .number()
     .int("Tanggal kiriman harus berupa bilangan bulat")
     .min(1, "Tanggal kiriman minimal 1")
     .max(31, "Tanggal kiriman maksimal 31")
     .default(1),
+  secondPaydayDay: z
+    .number()
+    .int("Tanggal kiriman kedua harus berupa bilangan bulat")
+    .min(1, "Tanggal kiriman kedua minimal 1")
+    .max(31, "Tanggal kiriman kedua maksimal 31")
+    .default(15),
   paydayWeekday: z.number().int().min(0).max(6).default(1),
   reserveMode: z.enum(["none", "daily_fixed", "percent", "daily_cap"]).default("none"),
   reserveValue: z.number().min(0).max(100000000).default(0),
@@ -74,6 +80,7 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
           email: user?.email || existing.email,
           monthlyAllowance: BigInt(input.monthlyAllowance),
           paydayDay: input.paydayDay,
+          secondPaydayDay: input.secondPaydayDay,
           allowanceCycle: input.allowanceCycle,
           paydayWeekday: input.paydayWeekday,
           reserveMode: input.reserveMode,
@@ -89,6 +96,7 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
         email: user?.email || null,
         monthlyAllowance: BigInt(input.monthlyAllowance),
         paydayDay: input.paydayDay,
+        secondPaydayDay: input.secondPaydayDay,
         allowanceCycle: input.allowanceCycle,
         paydayWeekday: input.paydayWeekday,
         reserveMode: input.reserveMode,

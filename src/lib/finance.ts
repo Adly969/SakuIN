@@ -223,7 +223,7 @@ export function calculateTargetDeadlineCountdown(
   };
 }
 
-export type AllowanceCycle = "monthly" | "weekly" | "flexible";
+export type AllowanceCycle = "monthly" | "semi_monthly" | "weekly" | "flexible";
 export type ReserveMode = "none" | "daily_fixed" | "percent" | "daily_cap";
 
 export interface AccountBalanceLike {
@@ -286,13 +286,127 @@ export function getPreferredSpendableAccount<T extends AccountBalanceLike>(
 }
 
 /**
+ * Mengembalikan dua tanggal kiriman yang sudah di-clamp ke hari maksimal bulan tersebut
+ * dan diurutkan menaik [pertama, kedua] untuk siklus 2x sebulan (semi_monthly).
+ */
+export function getClampedSemiMonthlyDays(
+  year: number,
+  monthIndex: number,
+  firstPayday: number = 1,
+  secondPayday: number = 15
+): [number, number] {
+  const maxD = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const d1 = Math.min(Math.max(1, Math.round(firstPayday || 1)), maxD);
+  const d2 = Math.min(Math.max(1, Math.round(secondPayday || 15)), maxD);
+  return d1 <= d2 ? [d1, d2] : [d2, d1];
+}
+
+/**
+ * Menentukan apakah hari ini jadwal kiriman dan berapa nominal yang disarankan per termin.
+ * Untuk siklus `semi_monthly`, kiriman bulanan dibagi menjadi 2 termin (setengah awal & setengah akhir).
+ */
+export function getScheduledPaydayInfo(params: {
+  monthlyAllowance: number;
+  cycle: AllowanceCycle;
+  today?: Date;
+  paydayDay?: number;
+  secondPaydayDay?: number;
+  paydayWeekday?: number;
+}): {
+  isScheduledPayday: boolean;
+  suggestedAmount: number;
+  installmentNumber: 1 | 2 | null;
+  installmentLabel: string | null;
+} {
+  const {
+    monthlyAllowance,
+    cycle,
+    today = new Date(),
+    paydayDay = 1,
+    secondPaydayDay = 15,
+    paydayWeekday = 1,
+  } = params;
+
+  const safeAllowance = Math.max(0, Math.round(monthlyAllowance || 0));
+  const { year, monthIndex, day, weekday } = getJakartaCalendarParts(today);
+
+  if (cycle === "weekly") {
+    return {
+      isScheduledPayday: weekday === paydayWeekday,
+      suggestedAmount: safeAllowance,
+      installmentNumber: null,
+      installmentLabel: null,
+    };
+  }
+
+  if (cycle === "flexible") {
+    return {
+      isScheduledPayday: false,
+      suggestedAmount: 0,
+      installmentNumber: null,
+      installmentLabel: null,
+    };
+  }
+
+  if (cycle === "semi_monthly") {
+    const [d1, d2] = getClampedSemiMonthlyDays(year, monthIndex, paydayDay, secondPaydayDay);
+    if (d1 === d2) {
+      return {
+        isScheduledPayday: day === d1,
+        suggestedAmount: safeAllowance,
+        installmentNumber: null,
+        installmentLabel: null,
+      };
+    }
+
+    const firstHalf = Math.floor(safeAllowance / 2);
+    const secondHalf = safeAllowance - firstHalf;
+
+    if (day === d1) {
+      return {
+        isScheduledPayday: true,
+        suggestedAmount: firstHalf,
+        installmentNumber: 1,
+        installmentLabel: "Kiriman ke-1 (setengah awal bulan)",
+      };
+    }
+
+    if (day === d2) {
+      return {
+        isScheduledPayday: true,
+        suggestedAmount: secondHalf,
+        installmentNumber: 2,
+        installmentLabel: "Kiriman ke-2 (setengah pertengahan bulan)",
+      };
+    }
+
+    return {
+      isScheduledPayday: false,
+      suggestedAmount: firstHalf,
+      installmentNumber: null,
+      installmentLabel: null,
+    };
+  }
+
+  const maxD = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const clampedPayday = Math.min(Math.max(1, paydayDay), maxD);
+  return {
+    isScheduledPayday: day === clampedPayday,
+    suggestedAmount: safeAllowance,
+    installmentNumber: null,
+    installmentLabel: null,
+  };
+}
+
+/**
  * Menghitung sisa hari hingga tanggal/hari kiriman / reset berikutnya
  */
 export function calculateRemainingDays(
   today: Date = new Date(),
   paydayDay: number = 1,
   cycle: AllowanceCycle = "monthly",
-  paydayWeekday: number = 1
+  paydayWeekday: number = 1,
+  secondPaydayDay: number = 15
 ): number {
   const { year: currentYear, monthIndex: currentMonth, day: currentDay, weekday: currentWeekday } =
     getJakartaCalendarParts(today);
@@ -313,6 +427,30 @@ export function calculateRemainingDays(
     return Math.min(Math.max(1, targetDay), maxD);
   };
 
+  const startMs = Date.UTC(currentYear, currentMonth, currentDay);
+
+  if (cycle === "semi_monthly") {
+    const [d1, d2] = getClampedSemiMonthlyDays(currentYear, currentMonth, paydayDay, secondPaydayDay);
+    if (d1 !== d2) {
+      let targetMs: number;
+      if (currentDay < d1) {
+        targetMs = Date.UTC(currentYear, currentMonth, d1);
+      } else if (currentDay < d2) {
+        targetMs = Date.UTC(currentYear, currentMonth, d2);
+      } else {
+        const [nextD1] = getClampedSemiMonthlyDays(
+          currentYear,
+          currentMonth + 1,
+          paydayDay,
+          secondPaydayDay
+        );
+        targetMs = Date.UTC(currentYear, currentMonth + 1, nextD1);
+      }
+      const diffDays = Math.ceil((targetMs - startMs) / (1000 * 60 * 60 * 24));
+      return Math.max(1, diffDays);
+    }
+  }
+
   let targetMs: number;
   const paydayThisMonth = clampTargetDay(currentYear, currentMonth, paydayDay);
 
@@ -323,7 +461,6 @@ export function calculateRemainingDays(
     targetMs = Date.UTC(currentYear, currentMonth + 1, nextPayday);
   }
 
-  const startMs = Date.UTC(currentYear, currentMonth, currentDay);
   const diffDays = Math.ceil((targetMs - startMs) / (1000 * 60 * 60 * 24));
 
   return Math.max(1, diffDays);

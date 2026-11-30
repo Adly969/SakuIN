@@ -139,6 +139,7 @@ interface DashboardData {
   totalSavedMonth: number;
   budgetUsedPercent: number;
   paydayDay: number;
+  secondPaydayDay?: number;
   allowanceCycle?: AllowanceCycle;
   paydayWeekday?: number;
   reserveMode?: ReserveMode;
@@ -172,6 +173,7 @@ interface DashboardData {
     dateLabel: string;
     cycle: AllowanceCycle;
     suggestedAmount: number;
+    installmentLabel?: string | null;
     hasSavedPots?: boolean;
     savedPotsCount?: number;
   } | null;
@@ -634,7 +636,10 @@ export default function DashboardPage() {
         type: "income",
         amount: amt,
         categoryName: "Uang Kiriman",
-        note: `Uang kiriman ${paydayPrompt.cycle === "weekly" ? "mingguan" : "bulanan"} (${paydayPrompt.dateLabel})`,
+        note:
+          paydayPrompt.installmentLabel
+            ? `${paydayPrompt.installmentLabel} (${paydayPrompt.dateLabel})`
+            : `Uang kiriman ${paydayPrompt.cycle === "weekly" ? "mingguan" : "bulanan"} (${paydayPrompt.dateLabel})`,
         accountId: paydayAccountId || undefined,
         occurredOn: paydayPrompt.dateKey,
       });
@@ -1003,6 +1008,8 @@ export default function DashboardPage() {
                 <span>
                   {dashboardData?.allowanceCycle === "weekly"
                     ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari (${INDONESIAN_DAYS[dashboardData?.paydayWeekday ?? 1]})`
+                    : dashboardData?.allowanceCycle === "semi_monthly"
+                    ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari (tgl ${dashboardData?.paydayDay ?? 1} & ${dashboardData?.secondPaydayDay ?? 15})`
                     : dashboardData?.allowanceCycle === "flexible"
                     ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari`
                     : `Sisa ${dashboardData?.remainingDays ?? "..."} hari (tgl ${dashboardData?.paydayDay ?? 1})`}
@@ -1152,7 +1159,9 @@ export default function DashboardPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-black text-foreground">
-                      Hari ini jadwal kirimanmu ({paydayPrompt.dateLabel})!
+                      {paydayPrompt.installmentLabel
+                        ? `Hari ini ${paydayPrompt.installmentLabel.toLowerCase()} (${paydayPrompt.dateLabel})!`
+                        : `Hari ini jadwal kirimanmu (${paydayPrompt.dateLabel})!`}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Sudah masuk? Konfirmasi 1 ketuk untuk langsung update saldo &amp; riwayat pemasukan.

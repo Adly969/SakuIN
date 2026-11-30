@@ -61,6 +61,7 @@ export default function OnboardingPage() {
   const [allowanceCycle, setAllowanceCycle] = useState<AllowanceCycle>("monthly");
   const [allowance, setAllowance] = useState("1500000");
   const [payday, setPayday] = useState("1");
+  const [secondPayday, setSecondPayday] = useState("15");
   const [paydayWeekday, setPaydayWeekday] = useState("1"); // 1 = Senin
 
   // Step 3: Saldo Riil Sekarang & Gaya Menyisihkan
@@ -122,12 +123,15 @@ export default function OnboardingPage() {
       today,
       parseInt(payday || "1", 10),
       allowanceCycle,
-      parseInt(paydayWeekday || "1", 10)
+      parseInt(paydayWeekday || "1", 10),
+      parseInt(secondPayday || "15", 10)
     );
+    const defaultInstallmentAllowance =
+      allowanceCycle === "semi_monthly" ? Math.floor(parsedAllowance / 2) : parsedAllowance;
     const baseBalance =
       totalInitialBalance > 0 || hasAnySavingsAccountMarked
         ? activeInitialBalance
-        : parsedAllowance;
+        : defaultInstallmentAllowance;
     const adaptive = calculateAdaptiveDailyLimit(
       baseBalance,
       days,
@@ -137,6 +141,7 @@ export default function OnboardingPage() {
     return { days, baseBalance, ...adaptive };
   }, [
     payday,
+    secondPayday,
     allowanceCycle,
     paydayWeekday,
     totalInitialBalance,
@@ -159,6 +164,7 @@ export default function OnboardingPage() {
         monthlyAllowance: allowanceCycle === "flexible" ? totalInitialBalance : parsedAllowance,
         allowanceCycle,
         paydayDay: parseInt(payday || "1", 10),
+        secondPaydayDay: parseInt(secondPayday || "15", 10),
         paydayWeekday: parseInt(paydayWeekday || "1", 10),
         reserveMode: resolvedReserve.mode,
         reserveValue: resolvedReserve.value,
@@ -260,13 +266,19 @@ export default function OnboardingPage() {
               </p>
             </div>
 
-            {/* 3 Kartu Siklus */}
+            {/* 4 Kartu Siklus */}
             <div className="grid grid-cols-1 gap-2.5">
               {[
                 {
                   id: "monthly" as AllowanceCycle,
-                  title: "Bulanan",
-                  desc: "Dapat uang kiriman atau gaji tiap bulan",
+                  title: "Bulanan (1x Sebulan)",
+                  desc: "Dapat uang kiriman penuh sebulan sekali",
+                  icon: Calendar,
+                },
+                {
+                  id: "semi_monthly" as AllowanceCycle,
+                  title: "2x Sebulan (Setengah-setengah)",
+                  desc: "Dikirim setengah dulu di awal, setengah lagi di tengah bulan",
                   icon: Calendar,
                 },
                 {
@@ -330,7 +342,11 @@ export default function OnboardingPage() {
               <div className="space-y-4 pt-1 bg-background border border-border rounded-xl p-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-foreground">
-                    {allowanceCycle === "weekly" ? "Nominal Bekal per Minggu" : "Nominal Kiriman per Bulan"}
+                    {allowanceCycle === "weekly"
+                      ? "Nominal Bekal per Minggu"
+                      : allowanceCycle === "semi_monthly"
+                      ? "Total Kiriman per Bulan (Dibagi 2 Termin)"
+                      : "Nominal Kiriman per Bulan"}
                   </label>
                   <div className="relative flex items-center bg-card border border-border rounded-xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-accent">
                     <span className="text-sm font-black text-muted-foreground mr-2">Rp</span>
@@ -343,6 +359,11 @@ export default function OnboardingPage() {
                       className="w-full bg-transparent text-foreground text-base sm:text-lg font-black focus:outline-none"
                     />
                   </div>
+                  {allowanceCycle === "semi_monthly" && (
+                    <p className="text-xs text-muted-foreground">
+                      Setengah awal (~{formatRupiah(Math.floor(parsedAllowance / 2))}), lalu setengah lagi di pertengahan bulan.
+                    </p>
+                  )}
                 </div>
 
                 {allowanceCycle === "monthly" ? (
@@ -361,6 +382,41 @@ export default function OnboardingPage() {
                         </option>
                       ))}
                     </select>
+                  </div>
+                ) : allowanceCycle === "semi_monthly" ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-foreground">
+                        Tanggal Kiriman Ke-1
+                      </label>
+                      <select
+                        value={payday}
+                        onChange={(e) => setPayday(e.target.value)}
+                        className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-card border border-border text-foreground text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent"
+                      >
+                        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                          <option key={d} value={d}>
+                            Tanggal {d}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-foreground">
+                        Tanggal Kiriman Ke-2
+                      </label>
+                      <select
+                        value={secondPayday}
+                        onChange={(e) => setSecondPayday(e.target.value)}
+                        className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-card border border-border text-foreground text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent"
+                      >
+                        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                          <option key={d} value={d}>
+                            Tanggal {d}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-1.5">

@@ -198,13 +198,14 @@ export async function getBudgetsWorkspaceAction(): Promise<{
 
     const allowance = Number(userProfile?.monthlyAllowance || 0);
     const paydayDay = userProfile?.paydayDay || 1;
+    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
     const reserveValue = Number(userProfile?.reserveValue || 0);
 
-    const periodInfo = getCyclePeriodInfo(today, allowanceCycle, paydayDay, paydayWeekday);
-    const prevPeriodInfo = getPreviousCyclePeriodInfo(today, allowanceCycle, paydayDay, paydayWeekday);
+    const periodInfo = getCyclePeriodInfo(today, allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
+    const prevPeriodInfo = getPreviousCyclePeriodInfo(today, allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 
     const periodOverrides = allRecentOverrides.filter(
       (o) => o.periodKey === periodInfo.periodKey
@@ -561,8 +562,9 @@ export async function saveCategoryPotsBatchAction(rawInput: z.infer<typeof saveB
 
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
+    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
-    const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday);
+    const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 
     const existingPotMap = new Map(existingPots.map((p) => [p.categoryId, p]));
 
@@ -834,8 +836,9 @@ export async function reusePreviousPeriodPotsAction(): Promise<{
 
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
+    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
-    const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday);
+    const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 
     for (const pot of candidatePots) {
       // Reset ke patokan semula sesuai sifat pos dan panjang siklus baru
@@ -955,8 +958,9 @@ export async function shiftCategoryPotAction(
 
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
+    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
-    const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday);
+    const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 
     const periodRows = await db.query.categoryPotPeriods.findMany({
       where: and(

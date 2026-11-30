@@ -58,6 +58,7 @@ interface StudentProfile {
   email: string;
   allowance: number;
   payday: number;
+  secondPayday: number;
   allowanceCycle: AllowanceCycle;
   paydayWeekday: number;
   reserveMode: ReserveMode;
@@ -81,6 +82,7 @@ export default function ProfilePage() {
   const [editName, setEditName] = useState("");
   const [editAllowance, setEditAllowance] = useState("");
   const [editPayday, setEditPayday] = useState(1);
+  const [editSecondPayday, setEditSecondPayday] = useState(15);
   const [editCycle, setEditCycle] = useState<AllowanceCycle>("monthly");
   const [editWeekday, setEditWeekday] = useState(1);
   const [editReserveMode, setEditReserveMode] = useState<ReserveMode>("none");
@@ -107,6 +109,7 @@ export default function ProfilePage() {
           email: res.data.email,
           allowance: res.data.monthlyAllowance,
           payday: res.data.paydayDay,
+          secondPayday: res.data.secondPaydayDay ?? 15,
           allowanceCycle: res.data.allowanceCycle || "monthly",
           paydayWeekday: res.data.paydayWeekday ?? 1,
           reserveMode: res.data.reserveMode || "none",
@@ -120,6 +123,7 @@ export default function ProfilePage() {
         setEditName(res.data.name);
         setEditAllowance(res.data.monthlyAllowance.toString());
         setEditPayday(res.data.paydayDay);
+        setEditSecondPayday(res.data.secondPaydayDay ?? 15);
         setEditCycle(res.data.allowanceCycle || "monthly");
         setEditWeekday(res.data.paydayWeekday ?? 1);
         setEditReserveMode(res.data.reserveMode || "none");
@@ -143,6 +147,7 @@ export default function ProfilePage() {
       setEditName(profile.name);
       setEditAllowance(profile.allowance.toString());
       setEditPayday(profile.payday);
+      setEditSecondPayday(profile.secondPayday);
       setEditCycle(profile.allowanceCycle);
       setEditWeekday(profile.paydayWeekday);
       setEditReserveMode(profile.reserveMode);
@@ -158,6 +163,7 @@ export default function ProfilePage() {
     setIsSaving(true);
     const allowanceNum = parseInt(editAllowance.replace(/[^0-9]/g, "") || "0", 10);
     const paydayNum = Math.min(31, Math.max(1, editPayday));
+    const secondPaydayNum = Math.min(31, Math.max(1, editSecondPayday));
     const reserveValNum =
       editReserveMode === "none"
         ? 0
@@ -170,6 +176,7 @@ export default function ProfilePage() {
         name: editName.trim(),
         monthlyAllowance: allowanceNum,
         paydayDay: paydayNum,
+        secondPaydayDay: secondPaydayNum,
         allowanceCycle: editCycle,
         paydayWeekday: editWeekday,
         reserveMode: editReserveMode,
@@ -183,6 +190,7 @@ export default function ProfilePage() {
           email: profile?.email || "",
           allowance: allowanceNum,
           payday: paydayNum,
+          secondPayday: secondPaydayNum,
           allowanceCycle: editCycle,
           paydayWeekday: editWeekday,
           reserveMode: editReserveMode,
@@ -543,6 +551,8 @@ export default function ProfilePage() {
               <p className="text-[11px] text-muted-foreground font-bold uppercase tracking-wider">
                 {profile?.allowanceCycle === "weekly"
                   ? "Bekal Mingguan"
+                  : profile?.allowanceCycle === "semi_monthly"
+                  ? "Kiriman 2x Sebulan"
                   : profile?.allowanceCycle === "flexible"
                   ? "Pola Pemasukan"
                   : "Uang Kiriman Bulanan"}
@@ -552,6 +562,8 @@ export default function ProfilePage() {
                   ? "Rp ..."
                   : profile.allowanceCycle === "flexible"
                   ? "Fleksibel / Mandiri"
+                  : profile.allowanceCycle === "semi_monthly"
+                  ? `${formatRupiah(profile.allowance)} (~${formatRupiah(Math.floor(profile.allowance / 2))}/termin)`
                   : formatRupiah(profile.allowance)}
               </p>
             </div>
@@ -568,6 +580,8 @@ export default function ProfilePage() {
               <p className="text-sm font-black text-foreground truncate">
                 {profile?.allowanceCycle === "weekly"
                   ? `Setiap Hari ${INDONESIAN_DAYS[profile.paydayWeekday ?? 1]}`
+                  : profile?.allowanceCycle === "semi_monthly"
+                  ? `Tanggal ${profile.payday} & Tanggal ${profile.secondPayday}`
                   : profile?.allowanceCycle === "flexible"
                   ? "Berbasis Saldo Saat Ini"
                   : `Setiap Tanggal ${profile?.payday ?? 1}`}
@@ -1137,9 +1151,10 @@ export default function ProfilePage() {
                 {/* Pilihan Siklus */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-foreground">Siklus Uang Saku</label>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {[
                       { id: "monthly", label: "Bulanan" },
+                      { id: "semi_monthly", label: "2x Sebulan" },
                       { id: "weekly", label: "Mingguan" },
                       { id: "flexible", label: "Fleksibel" },
                     ].map((c) => (
@@ -1147,7 +1162,7 @@ export default function ProfilePage() {
                         key={c.id}
                         type="button"
                         onClick={() => setEditCycle(c.id as AllowanceCycle)}
-                        className={`py-2.5 min-h-[40px] rounded-xl text-xs font-bold border transition-all ${
+                        className={`py-2.5 min-h-[44px] rounded-xl text-xs font-bold border transition-all ${
                           editCycle === c.id
                             ? "bg-accent text-[#1F1F1F] border-accent font-black"
                             : "bg-background text-muted-foreground border-border hover:text-foreground"
@@ -1163,7 +1178,11 @@ export default function ProfilePage() {
                   <>
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-foreground">
-                        {editCycle === "weekly" ? "Bekal per Minggu" : "Uang Kiriman Bulanan"}
+                        {editCycle === "weekly"
+                          ? "Bekal per Minggu"
+                          : editCycle === "semi_monthly"
+                          ? "Total Kiriman per Bulan (Dibagi 2 Termin)"
+                          : "Uang Kiriman Bulanan"}
                       </label>
                       <div className="relative flex items-center bg-background border border-border rounded-xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-accent">
                         <span className="text-xs font-bold text-muted-foreground mr-1.5 select-none">
@@ -1182,6 +1201,11 @@ export default function ProfilePage() {
                           className="w-full bg-transparent text-base sm:text-sm font-extrabold text-foreground placeholder:text-muted-foreground focus:outline-none"
                         />
                       </div>
+                      {editCycle === "semi_monthly" && (
+                        <p className="text-xs text-muted-foreground">
+                          Dikirim ~{formatRupiah(Math.floor((parseInt(editAllowance.replace(/[^0-9]/g, "") || "0", 10)) / 2))} di awal, lalu setengahnya lagi di tengah bulan.
+                        </p>
+                      )}
                     </div>
 
                     {editCycle === "monthly" ? (
@@ -1198,6 +1222,37 @@ export default function ProfilePage() {
                           onChange={(e) => setEditPayday(parseInt(e.target.value, 10) || 1)}
                           className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-background border border-border text-foreground text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-accent"
                         />
+                      </div>
+                    ) : editCycle === "semi_monthly" ? (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="text-xs font-bold text-foreground">
+                            Tanggal Kiriman Ke-1
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={31}
+                            required
+                            value={editPayday}
+                            onChange={(e) => setEditPayday(parseInt(e.target.value, 10) || 1)}
+                            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-background border border-border text-foreground text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-accent"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-bold text-foreground">
+                            Tanggal Kiriman Ke-2
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={31}
+                            required
+                            value={editSecondPayday}
+                            onChange={(e) => setEditSecondPayday(parseInt(e.target.value, 10) || 15)}
+                            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-background border border-border text-foreground text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-accent"
+                          />
+                        </div>
                       </div>
                     ) : (
                       <div className="space-y-1.5">

@@ -80,8 +80,9 @@ export async function evaluateCategoryBudgetForUser(
   if (activePot) {
     const cycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
+    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
-    const periodInfo = getCyclePeriodInfo(new Date(), cycle, paydayDay, paydayWeekday);
+    const periodInfo = getCyclePeriodInfo(new Date(), cycle, paydayDay, paydayWeekday, secondPaydayDay);
 
     const periodRow = await db.query.categoryPotPeriods.findFirst({
       where: and(
@@ -217,6 +218,7 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
         cycle: (p?.allowanceCycle as AllowanceCycle) || "monthly",
         paydayDay: p?.paydayDay || 1,
         paydayWeekday: p?.paydayWeekday ?? 1,
+        secondPaydayDay: p?.secondPaydayDay || 15,
       })
     ),
   ]);
@@ -226,6 +228,7 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
 
   const allowance = Number(userProfile?.monthlyAllowance || 0);
   const paydayDay = userProfile?.paydayDay || 1;
+  const secondPaydayDay = userProfile?.secondPaydayDay || 15;
   const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
   const paydayWeekday = userProfile?.paydayWeekday ?? 1;
   const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
@@ -268,7 +271,7 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
     ? Math.max(0, totalAccountsBalance)
     : remainingBudget;
 
-  const remainingDays = calculateRemainingDays(today, paydayDay, allowanceCycle, paydayWeekday);
+  const remainingDays = calculateRemainingDays(today, paydayDay, allowanceCycle, paydayWeekday, secondPaydayDay);
   // Saldo awal hari ini = saldo saat ini + pengeluaran yang sudah terjadi hari ini
   const todayStartBalance = currentAvailableBalance + todayExpense;
   const todayAdaptive = calculateAdaptiveDailyLimit(
