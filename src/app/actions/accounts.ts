@@ -6,7 +6,7 @@ import { accounts, transfers } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getJakartaDateString } from "@/lib/finance";
+import { getJakartaDateString, summarizeAccountBalances } from "@/lib/finance";
 
 const createAccountSchema = z.object({
   name: z.string().trim().min(1, "Nama rekening/dompet wajib diisi").max(100),
@@ -15,6 +15,7 @@ const createAccountSchema = z.object({
   initialBalance: z.number().min(0, "Saldo awal tidak boleh negatif").default(0),
   color: z.string().max(30).default("#D4FF5A"),
   icon: z.string().max(50).default("Wallet"),
+  isSavings: z.boolean().default(false),
 });
 
 const adjustBalanceSchema = z.object({
@@ -98,12 +99,13 @@ export async function getAccountsAction() {
       }
     }
 
-    const totalBalance = userAccounts.reduce((sum, acc) => sum + Number(acc.balance), 0);
+    const { spendableBalanceTotal, savingsAccountsBalanceTotal } = summarizeAccountBalances(userAccounts);
 
     return {
       success: true,
       data: {
-        totalBalance,
+        totalBalance: spendableBalanceTotal,
+        savingsBalanceTotal: savingsAccountsBalanceTotal,
         accounts: userAccounts.map((a) => ({
           id: a.id,
           name: a.name,
@@ -113,6 +115,7 @@ export async function getAccountsAction() {
           color: a.color,
           icon: a.icon,
           isDefault: a.isDefault,
+          isSavings: Boolean(a.isSavings),
           createdAt: a.createdAt,
         })),
       },
@@ -140,12 +143,14 @@ export async function createAccountAction(rawInput: z.infer<typeof createAccount
 
     const input = validation.data;
 
-    // Periksa apakah ini rekening pertama (jadikan default)
+    // Periksa apakah ini rekening aktif pertama (jadikan default jika bukan tempat nabung)
     const existingCount = await db.query.accounts.findMany({
       where: eq(accounts.userId, userId),
     });
 
-    const isDefault = existingCount.length === 0;
+    const isDefault =
+      !input.isSavings &&
+      (existingCount.length === 0 || existingCount.every((a) => a.isSavings || !a.isDefault));
 
     await db.insert(accounts).values({
       userId,
@@ -156,11 +161,14 @@ export async function createAccountAction(rawInput: z.infer<typeof createAccount
       color: input.color,
       icon: input.icon,
       isDefault,
+      isSavings: input.isSavings,
     });
 
     revalidatePath("/accounts");
     revalidatePath("/dashboard");
     revalidatePath("/record");
+    revalidatePath("/budgets");
+    revalidatePath("/statistics");
 
     return { success: true };
   } catch (error) {
@@ -321,5 +329,63 @@ export async function deleteAccountAction(accountId: string) {
   } catch (error) {
     console.error("Gagal menghapus rekening:", error);
     return { success: false, error: "Gagal menghapus rekening" };
+  }
+}
+
+export async function setAccountSavingsModeAction(accountId: string, isSavings: boolean) {
+  try {
+    const idValidation = z.string().uuid("ID rekening tidak valid").safeParse(accountId);
+    if (!idValidation.success) {
+      return { success: false, error: "ID rekening tidak valid" };
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    const userId = user?.id;
+    if (!userId) return { success: false, error: "Silakan login terlebih dahulu" };
+
+    const userAccounts = await db.query.accounts.findMany({
+      where: eq(accounts.userId, userId),
+    });
+
+    const target = userAccounts.find((a) => a.id === accountId);
+    if (!target) {
+      return { success: false, error: "Rekening tidak ditemukan" };
+    }
+
+    await db
+      .update(accounts)
+      .set({
+        isSavings,
+        isDefault: isSavings ? false : target.isDefault,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(accounts.id, accountId), eq(accounts.userId, userId)));
+
+    // Jika rekening default sebelumnya dijadikan tempat nabung, pindahkan default ke rekening aktif lain
+    if (isSavings && target.isDefault) {
+      const nextDefault = userAccounts.find((a) => a.id !== accountId && !a.isSavings);
+      if (nextDefault) {
+        await db
+          .update(accounts)
+          .set({ isDefault: true, updatedAt: new Date() })
+          .where(and(eq(accounts.id, nextDefault.id), eq(accounts.userId, userId)));
+      }
+    }
+
+    revalidatePath("/accounts");
+    revalidatePath("/dashboard");
+    revalidatePath("/record");
+    revalidatePath("/budgets");
+    revalidatePath("/statistics");
+    revalidatePath("/savings");
+
+    return { success: true };
+  } catch (error) {
+    console.error("Gagal mengubah status rekening tabungan:", error);
+    return { success: false, error: "Gagal memperbarui status tempat nabung" };
   }
 }

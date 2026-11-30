@@ -23,7 +23,12 @@ import {
   Banknote,
 } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
-import { getJakartaDateString, calculateTargetDeadlineCountdown } from "@/lib/finance";
+import {
+  getJakartaDateString,
+  calculateTargetDeadlineCountdown,
+  getPreferredSpendableAccount,
+  summarizeAccountBalances,
+} from "@/lib/finance";
 import {
   getSavingsDataAction,
   createSavingsGoalAction,
@@ -52,6 +57,7 @@ interface AccountItem {
   type: string;
   balance: number;
   isDefault: boolean;
+  isSavings?: boolean;
 }
 
 interface GoalItem {
@@ -121,11 +127,11 @@ export default function SavingsPage() {
   const syncDefaultAccount = (list: AccountItem[]) => {
     setSelectedAccountId((prev) => {
       if (prev === "") {
-        const def = list.find((a) => a.isDefault) || list[0];
+        const def = getPreferredSpendableAccount(list) || list[0];
         return def?.id || "";
       }
       if (list.some((a) => a.id === prev)) return prev;
-      const def = list.find((a) => a.isDefault) || list[0];
+      const def = getPreferredSpendableAccount(list) || list[0];
       return def?.id || "";
     });
   };
@@ -334,7 +340,7 @@ export default function SavingsPage() {
 
   const ensureSelectedAccount = () => {
     if (!selectedAccountId && accountsList.length > 0) {
-      const def = accountsList.find((a) => a.isDefault) || accountsList[0];
+      const def = getPreferredSpendableAccount(accountsList) || accountsList[0];
       if (def) setSelectedAccountId(def.id);
     }
   };
@@ -346,7 +352,7 @@ export default function SavingsPage() {
         acc.id === accountId ? { ...acc, balance: acc.balance + delta } : acc
       );
       try {
-        const totalBalance = updated.reduce((s, a) => s + Number(a.balance || 0), 0);
+        const totalBalance = summarizeAccountBalances(updated).spendableBalanceTotal;
         localStorage.setItem("sakuin_cached_accounts", JSON.stringify({ totalBalance, accounts: updated }));
       } catch {}
       return updated;
@@ -514,11 +520,18 @@ export default function SavingsPage() {
                     : "border-border bg-background text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <div className="w-5 h-5 rounded bg-muted text-foreground flex items-center justify-center shrink-0 border border-border/60">
-                    <AccIcon className="w-3 h-3" />
+                <div className="flex items-center justify-between gap-1 w-full min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-5 h-5 rounded bg-muted text-foreground flex items-center justify-center shrink-0 border border-border/60">
+                      <AccIcon className="w-3 h-3" />
+                    </div>
+                    <span className="text-xs font-bold truncate text-foreground">{acc.name}</span>
                   </div>
-                  <span className="text-xs font-bold truncate text-foreground">{acc.name}</span>
+                  {acc.isSavings && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-accent/15 text-[color:var(--accent-text)] shrink-0">
+                      Nabung
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-1 w-full">
                   <span className="text-xs font-semibold text-muted-foreground truncate">

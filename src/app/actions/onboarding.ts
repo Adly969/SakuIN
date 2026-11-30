@@ -32,6 +32,8 @@ const onboardingSchema = z.object({
   bankBalance: z.number().min(0).max(1000000000).default(0),
   ewalletBalance: z.number().min(0).max(1000000000).default(0),
   cashBalance: z.number().min(0).max(1000000000).default(0),
+  bankIsSavings: z.boolean().optional().default(false),
+  ewalletIsSavings: z.boolean().optional().default(false),
   selectedCategories: z.array(z.string()).optional(),
   motivationNotifEnabled: z.boolean().optional().default(false),
 });
@@ -169,6 +171,7 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
           color: "#5BAA6B",
           icon: "Banknote",
           isDefault: true,
+          isSavings: false,
           balance: BigInt(input.cashBalance),
         },
         {
@@ -178,6 +181,7 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
           color: "#8CCBFF",
           icon: "Landmark",
           isDefault: false,
+          isSavings: Boolean(input.bankIsSavings),
           balance: BigInt(input.bankBalance),
         },
         {
@@ -187,12 +191,17 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
           color: "#FFB04A",
           icon: "Smartphone",
           isDefault: false,
+          isSavings: Boolean(input.ewalletIsSavings),
           balance: BigInt(input.ewalletBalance),
         },
       ]);
     } else if (
       existingAccounts.every((a) => Number(a.balance || 0) === 0) &&
-      (input.cashBalance > 0 || input.bankBalance > 0 || input.ewalletBalance > 0)
+      (input.cashBalance > 0 ||
+        input.bankBalance > 0 ||
+        input.ewalletBalance > 0 ||
+        input.bankIsSavings ||
+        input.ewalletIsSavings)
     ) {
       for (const acc of existingAccounts) {
         const initVal =
@@ -201,10 +210,21 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
             : acc.type === "bank"
             ? input.bankBalance
             : input.ewalletBalance;
-        if (initVal > 0) {
+        const nextIsSavings =
+          acc.type === "bank"
+            ? Boolean(input.bankIsSavings)
+            : acc.type === "ewallet"
+            ? Boolean(input.ewalletIsSavings)
+            : false;
+        if (initVal > 0 || nextIsSavings) {
           await db
             .update(accounts)
-            .set({ balance: BigInt(initVal), updatedAt: new Date() })
+            .set({
+              balance: BigInt(initVal),
+              isSavings: nextIsSavings,
+              isDefault: nextIsSavings ? false : acc.isDefault,
+              updatedAt: new Date(),
+            })
             .where(eq(accounts.id, acc.id));
         }
       }

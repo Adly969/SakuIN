@@ -31,7 +31,11 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { formatRupiah } from "@/lib/utils";
-import { getJakartaDateString } from "@/lib/finance";
+import {
+  getJakartaDateString,
+  getPreferredSpendableAccount,
+  summarizeAccountBalances,
+} from "@/lib/finance";
 import {
   createTransactionAction,
   getTransactionsAction,
@@ -90,6 +94,7 @@ interface AccountItem {
   type: "bank" | "ewallet" | "cash";
   balance: number;
   isDefault: boolean;
+  isSavings?: boolean;
 }
 
 export default function RecordPage() {
@@ -177,7 +182,7 @@ export default function RecordPage() {
           } catch {}
           const preferred =
             list.find((a: any) => a.id === lastAccId) ||
-            list.find((a: any) => a.isDefault) ||
+            getPreferredSpendableAccount(list) ||
             list[0];
           if (preferred?.id) setSelectedAccountId(preferred.id);
         }
@@ -296,7 +301,7 @@ export default function RecordPage() {
             } catch {}
             const preferred =
               accRes.data!.accounts.find((a) => a.id === lastAccId) ||
-              accRes.data!.accounts.find((a) => a.isDefault) ||
+              getPreferredSpendableAccount(accRes.data!.accounts) ||
               accRes.data!.accounts[0];
             return preferred?.id || "";
           });
@@ -542,7 +547,7 @@ export default function RecordPage() {
         acc.id === accountId ? { ...acc, balance: acc.balance + delta } : acc
       );
       try {
-        const totalBalance = updated.reduce((s, a) => s + Number(a.balance || 0), 0);
+        const totalBalance = summarizeAccountBalances(updated).spendableBalanceTotal;
         localStorage.setItem("sakuin_cached_accounts", JSON.stringify({ totalBalance, accounts: updated }));
       } catch {}
       return updated;
@@ -1073,11 +1078,18 @@ export default function RecordPage() {
                         : "border-border bg-background text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-6 h-6 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0 border border-border/60">
-                        <AccIcon className="w-3.5 h-3.5" />
+                    <div className="flex items-center justify-between gap-1.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-6 h-6 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0 border border-border/60">
+                          <AccIcon className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="text-xs font-bold truncate text-foreground">{acc.name}</span>
                       </div>
-                      <span className="text-xs font-bold truncate text-foreground">{acc.name}</span>
+                      {acc.isSavings && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-accent/15 text-[color:var(--accent-text)] shrink-0">
+                          Nabung
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center justify-between w-full">
                       <span className="text-xs font-semibold text-muted-foreground truncate pl-0.5">

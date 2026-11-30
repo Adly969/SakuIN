@@ -273,6 +273,7 @@ export const accounts = pgTable(
     color: varchar("color", { length: 30 }).default("#D4FF5A").notNull(),
     icon: varchar("icon", { length: 50 }).default("Wallet").notNull(),
     isDefault: boolean("is_default").default(false).notNull(),
+    isSavings: boolean("is_savings").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

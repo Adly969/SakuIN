@@ -226,6 +226,65 @@ export function calculateTargetDeadlineCountdown(
 export type AllowanceCycle = "monthly" | "weekly" | "flexible";
 export type ReserveMode = "none" | "daily_fixed" | "percent" | "daily_cap";
 
+export interface AccountBalanceLike {
+  id?: string;
+  balance: number | bigint;
+  isSavings?: boolean | null;
+  isDefault?: boolean | null;
+}
+
+/**
+ * Memisahkan saldo rekening harian/aktif (yang dihitung ke Total Saldo & Batas Harian)
+ * dari rekening/e-wallet yang dijadikan Tempat Nabung (`isSavings = true`).
+ */
+export function summarizeAccountBalances<T extends AccountBalanceLike>(
+  accountList: T[]
+): {
+  spendableBalanceTotal: number;
+  savingsAccountsBalanceTotal: number;
+  allAccountsBalanceTotal: number;
+  spendableAccounts: T[];
+  savingsAccounts: T[];
+} {
+  let spendableSum = 0;
+  let savingsSum = 0;
+  const spendableAccounts: T[] = [];
+  const savingsAccounts: T[] = [];
+
+  for (const acc of accountList) {
+    const bal = Number(acc.balance || 0);
+    if (acc.isSavings) {
+      savingsSum += bal;
+      savingsAccounts.push(acc);
+    } else {
+      spendableSum += bal;
+      spendableAccounts.push(acc);
+    }
+  }
+
+  return {
+    spendableBalanceTotal: Math.max(0, spendableSum),
+    savingsAccountsBalanceTotal: Math.max(0, savingsSum),
+    allAccountsBalanceTotal: Math.max(0, spendableSum + savingsSum),
+    spendableAccounts,
+    savingsAccounts,
+  };
+}
+
+/**
+ * Memilih rekening utama default dari daftar rekening aktif (bukan Tempat Nabung).
+ */
+export function getPreferredSpendableAccount<T extends AccountBalanceLike>(
+  accountList: T[]
+): T | undefined {
+  if (accountList.length === 0) return undefined;
+  const spendable = accountList.filter((a) => !a.isSavings);
+  if (spendable.length > 0) {
+    return spendable.find((a) => Boolean(a.isDefault)) || spendable[0];
+  }
+  return accountList.find((a) => Boolean(a.isDefault)) || accountList[0];
+}
+
 /**
  * Menghitung sisa hari hingga tanggal/hari kiriman / reset berikutnya
  */

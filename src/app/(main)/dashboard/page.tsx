@@ -49,7 +49,9 @@ import {
   calculateAdaptiveDailyLimit,
   formatIndonesianDate,
   getJakartaDateString,
+  getPreferredSpendableAccount,
   INDONESIAN_DAYS,
+  summarizeAccountBalances,
   type AllowanceCycle,
   type ReserveMode,
 } from "@/lib/finance";
@@ -177,6 +179,7 @@ interface DashboardData {
   remainingBalance: number;
   remainingBudget?: number;
   totalAccountsBalance?: number;
+  savingsAccountsBalance?: number;
   hasAccountsData?: boolean;
   accountBreakdown?: {
     bank: number;
@@ -438,11 +441,16 @@ export default function DashboardPage() {
   const topExpenses = dashboardData?.topExpenses || [];
   const recentTransactions = dashboardData?.recentTransactions || [];
 
-  // Hitung Total Saldo Riil (Rekening Bank + E-Wallet + Dompet Fisik) secara langsung & sinkron
+  // Hitung Total Saldo Riil Aktif (TIDAK termasuk rekening/e-wallet Tempat Nabung)
+  const liveAccSummary = summarizeAccountBalances(accountsList);
   const liveAccountsTotal =
     accountsList.length > 0
-      ? accountsList.reduce((sum, acc) => sum + Number(acc.balance || 0), 0)
+      ? liveAccSummary.spendableBalanceTotal
       : (dashboardData?.totalAccountsBalance ?? 0);
+  const liveSavingsAccountsTotal =
+    accountsList.length > 0
+      ? liveAccSummary.savingsAccountsBalanceTotal
+      : (dashboardData?.savingsAccountsBalance ?? 0);
   const isUsingAccounts =
     Boolean(dashboardData?.hasAccountsData) ||
     accountsList.some((acc) => Number(acc.balance || 0) !== 0);
@@ -610,7 +618,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (accountsList.length === 0) return;
-    const def = accountsList.find((a) => a.isDefault) || accountsList[0];
+    const def = getPreferredSpendableAccount(accountsList) || accountsList[0];
     if (carryoverAccountId === "" && def?.id) setCarryoverAccountId(def.id);
     if (paydayAccountId === "" && def?.id) setPaydayAccountId(def.id);
   }, [accountsList, carryoverAccountId, paydayAccountId]);
@@ -647,7 +655,7 @@ export default function DashboardPage() {
                 : acc
             );
             try {
-              const totalBalance = updated.reduce((s, a) => s + Number(a.balance || 0), 0);
+              const totalBalance = summarizeAccountBalances(updated).spendableBalanceTotal;
               localStorage.setItem("sakuin_cached_accounts", JSON.stringify({ totalBalance, accounts: updated }));
             } catch {}
             return updated;
@@ -725,7 +733,7 @@ export default function DashboardPage() {
                 : acc
             );
             try {
-              const totalBalance = updated.reduce((s, a) => s + Number(a.balance || 0), 0);
+              const totalBalance = summarizeAccountBalances(updated).spendableBalanceTotal;
               localStorage.setItem("sakuin_cached_accounts", JSON.stringify({ totalBalance, accounts: updated }));
             } catch {}
             return updated;
@@ -966,6 +974,12 @@ export default function DashboardPage() {
                       {dashboardData || accountsList.length > 0 ? formatRupiah(heroMainBalance) : "Rp ..."}
                     </strong>
                   </span>
+                  {liveSavingsAccountsTotal > 0 && (
+                    <span>
+                      · Nabung{" "}
+                      <strong className="text-foreground">{formatRupiah(liveSavingsAccountsTotal)}</strong>
+                    </span>
+                  )}
                   {dashboardData?.reserveMode && dashboardData.reserveMode !== "none" && heroReservedTotal > 0 && (
                     <span>
                       · Disisihkan{" "}
@@ -1507,13 +1521,20 @@ export default function DashboardPage() {
                       aria-label={`${acc.name} (${typeLabel}), saldo ${formatRupiah(acc.balance || 0)}`}
                       className="w-full bg-card border border-border rounded-xl p-3 sm:p-3.5 shadow-xs hover:border-accent/40 transition-all flex flex-col justify-between group min-h-[88px]"
                     >
-                      <div className="flex items-start gap-2 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-muted text-foreground flex items-center justify-center shrink-0 border border-border/60 mt-0.5">
-                          <AccIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <div className="flex items-start justify-between gap-1.5 min-w-0">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-muted text-foreground flex items-center justify-center shrink-0 border border-border/60 mt-0.5">
+                            <AccIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                          </div>
+                          <span className="text-xs font-bold text-foreground leading-snug line-clamp-2 break-words">
+                            {acc.name}
+                          </span>
                         </div>
-                        <span className="text-xs font-bold text-foreground leading-snug line-clamp-2 break-words">
-                          {acc.name}
-                        </span>
+                        {acc.isSavings && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-accent/15 text-[color:var(--accent-text)] border border-[var(--accent-border)]/30 shrink-0">
+                            Nabung
+                          </span>
+                        )}
                       </div>
                       <div className="mt-2.5">
                         <p className="text-xs text-muted-foreground font-medium">Saldo</p>

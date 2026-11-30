@@ -19,6 +19,7 @@ import { eq, and, isNull, asc, desc } from "drizzle-orm";
 import { getJakartaDateKey } from "@/lib/daily-limit-server";
 import {
   calculateAdaptiveDailyLimit,
+  summarizeAccountBalances,
   type AllowanceCycle,
   type ReserveMode,
 } from "@/lib/finance";
@@ -214,7 +215,7 @@ export async function getCategoryBudgetsAction(rawMonthKey?: string) {
         if (s.type === "withdraw") totalSavedMonth -= Number(s.amount || 0);
       }
     }
-    const totalAccountsBalance = userAccounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
+    const totalAccountsBalance = summarizeAccountBalances(userAccounts).spendableBalanceTotal;
     const hasAccountsData =
       userAccounts.some((a) => Number(a.balance || 0) !== 0) ||
       allUserTransactions.some((t) => Boolean(t.accountId));

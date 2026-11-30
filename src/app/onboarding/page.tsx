@@ -67,6 +67,8 @@ export default function OnboardingPage() {
   const [bankBalance, setBankBalance] = useState("");
   const [ewalletBalance, setEwalletBalance] = useState("");
   const [cashBalance, setCashBalance] = useState("");
+  const [bankIsSavings, setBankIsSavings] = useState(false);
+  const [ewalletIsSavings, setEwalletIsSavings] = useState(false);
 
   const [reservePreset, setReservePreset] = useState<ReservePresetKey>("none");
   const [customReserveMode, setCustomReserveMode] = useState<Exclude<ReserveMode, "none">>("daily_fixed");
@@ -90,6 +92,11 @@ export default function OnboardingPage() {
   const parsedEwallet = parseInt(ewalletBalance.replace(/[^0-9]/g, "") || "0", 10);
   const parsedCash = parseInt(cashBalance.replace(/[^0-9]/g, "") || "0", 10);
   const totalInitialBalance = parsedBank + parsedEwallet + parsedCash;
+  const activeInitialBalance =
+    (bankIsSavings ? 0 : parsedBank) +
+    (ewalletIsSavings ? 0 : parsedEwallet) +
+    parsedCash;
+  const hasAnySavingsAccountMarked = bankIsSavings || ewalletIsSavings;
 
   const resolvedReserve = useMemo((): { mode: ReserveMode; value: number } => {
     switch (reservePreset) {
@@ -117,7 +124,10 @@ export default function OnboardingPage() {
       allowanceCycle,
       parseInt(paydayWeekday || "1", 10)
     );
-    const baseBalance = totalInitialBalance > 0 ? totalInitialBalance : parsedAllowance;
+    const baseBalance =
+      totalInitialBalance > 0 || hasAnySavingsAccountMarked
+        ? activeInitialBalance
+        : parsedAllowance;
     const adaptive = calculateAdaptiveDailyLimit(
       baseBalance,
       days,
@@ -125,7 +135,16 @@ export default function OnboardingPage() {
       resolvedReserve.value
     );
     return { days, baseBalance, ...adaptive };
-  }, [payday, allowanceCycle, paydayWeekday, totalInitialBalance, parsedAllowance, resolvedReserve]);
+  }, [
+    payday,
+    allowanceCycle,
+    paydayWeekday,
+    totalInitialBalance,
+    activeInitialBalance,
+    hasAnySavingsAccountMarked,
+    parsedAllowance,
+    resolvedReserve,
+  ]);
 
   const handleFinish = async () => {
     if (selectedCats.length === 0) {
@@ -146,6 +165,8 @@ export default function OnboardingPage() {
         bankBalance: parsedBank,
         ewalletBalance: parsedEwallet,
         cashBalance: parsedCash,
+        bankIsSavings,
+        ewalletIsSavings,
         selectedCategories: selectedCats,
         motivationNotifEnabled,
       });
@@ -426,7 +447,7 @@ export default function OnboardingPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="bg-card border border-border rounded-xl p-2.5 space-y-1">
+                <div className="bg-card border border-border rounded-xl p-2.5 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
                     <Landmark className="w-3.5 h-3.5 text-foreground" />
                     <span>Rekening Bank</span>
@@ -442,9 +463,21 @@ export default function OnboardingPage() {
                       className="w-full bg-transparent text-base sm:text-xs font-black text-foreground focus:outline-none"
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setBankIsSavings((v) => !v)}
+                    aria-pressed={bankIsSavings}
+                    className={`w-full py-1 px-2 rounded-lg border text-[11px] font-bold transition-colors text-center ${
+                      bankIsSavings
+                        ? "bg-accent/20 border-[var(--accent-border)] text-[color:var(--accent-text)]"
+                        : "bg-background border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {bankIsSavings ? "✓ Tempat Nabung" : "Jadikan tempat nabung"}
+                  </button>
                 </div>
 
-                <div className="bg-card border border-border rounded-xl p-2.5 space-y-1">
+                <div className="bg-card border border-border rounded-xl p-2.5 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
                     <Smartphone className="w-3.5 h-3.5 text-foreground" />
                     <span>E-Wallet</span>
@@ -460,6 +493,18 @@ export default function OnboardingPage() {
                       className="w-full bg-transparent text-base sm:text-xs font-black text-foreground focus:outline-none"
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setEwalletIsSavings((v) => !v)}
+                    aria-pressed={ewalletIsSavings}
+                    className={`w-full py-1 px-2 rounded-lg border text-[11px] font-bold transition-colors text-center ${
+                      ewalletIsSavings
+                        ? "bg-accent/20 border-[var(--accent-border)] text-[color:var(--accent-text)]"
+                        : "bg-background border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {ewalletIsSavings ? "✓ Tempat Nabung" : "Jadikan tempat nabung"}
+                  </button>
                 </div>
 
                 <div className="bg-card border border-border rounded-xl p-2.5 space-y-1">
@@ -480,8 +525,11 @@ export default function OnboardingPage() {
                   </div>
                 </div>
               </div>
-              <p className="text-[10px] text-muted-foreground">
-                Total saldo awal: <strong className="text-foreground">{formatRupiah(totalInitialBalance)}</strong> (boleh dikosongkan dan diisi nanti di menu Multi Rekening)
+              <p className="text-xs text-muted-foreground">
+                Total saldo aktif: <strong className="text-foreground">{formatRupiah(activeInitialBalance)}</strong>
+                {hasAnySavingsAccountMarked && (
+                  <span> · Tempat nabung tidak dihitung ke batas harian</span>
+                )}
               </p>
             </div>
 

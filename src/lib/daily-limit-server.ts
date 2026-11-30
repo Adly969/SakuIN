@@ -16,6 +16,7 @@ import {
   calculateAdaptiveDailyLimit,
   getJakartaCalendarParts,
   getJakartaDateString,
+  summarizeAccountBalances,
   type AllowanceCycle,
   type ReserveMode,
 } from "@/lib/finance";
@@ -254,7 +255,7 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
     }
   }
 
-  const totalAccountsBalance = userAccounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
+  const totalAccountsBalance = summarizeAccountBalances(userAccounts).spendableBalanceTotal;
   const hasAccountsData =
     userAccounts.some((a) => Number(a.balance || 0) !== 0) ||
     userTransactions.some((t) => Boolean(t.accountId));

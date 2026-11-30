@@ -19,6 +19,7 @@ import {
   calculateRemainingDays,
   calculateAdaptiveDailyLimit,
   getSpendingStatus,
+  summarizeAccountBalances,
   type AllowanceCycle,
   type ReserveMode,
 } from "@/lib/finance";
@@ -163,8 +164,9 @@ export async function getDashboardDataAction() {
       });
     }
 
-    // 6. Hitung Total Saldo Riil dari Semua Rekening, E-Wallet, dan Dompet Fisik
+    // 6. Hitung Total Saldo Riil Aktif (tidak termasuk rekening/e-wallet Tempat Nabung)
     let totalAccountsBalance = 0;
+    let savingsAccountsBalance = 0;
     let bankBalance = 0;
     let ewalletBalance = 0;
     let cashBalance = 0;
@@ -175,9 +177,13 @@ export async function getDashboardDataAction() {
         where: eq(accounts.userId, userId),
       });
 
+      const accSummary = summarizeAccountBalances(userAccounts);
+      totalAccountsBalance = accSummary.spendableBalanceTotal;
+      savingsAccountsBalance = accSummary.savingsAccountsBalanceTotal;
+
       userAccounts.forEach((acc) => {
+        if (acc.isSavings) return;
         const bal = Number(acc.balance || 0);
-        totalAccountsBalance += bal;
         if (acc.type === "bank") bankBalance += bal;
         else if (acc.type === "ewallet") ewalletBalance += bal;
         else cashBalance += bal;
@@ -728,6 +734,7 @@ export async function getDashboardDataAction() {
         remainingBalance,
         remainingBudget,
         totalAccountsBalance,
+        savingsAccountsBalance,
         hasAccountsData,
         accountBreakdown: {
           bank: bankBalance,
