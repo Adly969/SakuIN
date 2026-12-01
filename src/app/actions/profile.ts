@@ -10,8 +10,9 @@ import { z } from "zod";
 const updateProfileSchema = z.object({
   name: z.string().trim().min(1, "Nama panggilan tidak boleh kosong").max(50),
   monthlyAllowance: z.number().min(0, "Nominal tidak boleh negatif").max(1000000000),
+  firstInstallmentAmount: z.number().min(0, "Nominal tidak boleh negatif").max(1000000000).nullable().optional(),
   paydayDay: z.number().int().min(1).max(31),
-  secondPaydayDay: z.number().int().min(1).max(31).optional(),
+  secondPaydayDay: z.number().int().min(1).max(31).nullable().optional(),
   allowanceCycle: z.enum(["monthly", "semi_monthly", "weekly", "flexible"]).optional(),
   paydayWeekday: z.number().int().min(0).max(6).optional(),
   reserveMode: z.enum(["none", "daily_fixed", "percent", "daily_cap"]).optional(),
@@ -65,8 +66,10 @@ export async function getProfileAction() {
         name: profile.name || "Mahasiswa",
         email: profile.email || user.email || "",
         monthlyAllowance: Number(profile.monthlyAllowance ?? 0),
+        firstInstallmentAmount:
+          profile.firstInstallmentAmount != null ? Number(profile.firstInstallmentAmount) : null,
         paydayDay: profile.paydayDay ?? 1,
-        secondPaydayDay: profile.secondPaydayDay ?? 15,
+        secondPaydayDay: profile.secondPaydayDay ?? null,
         allowanceCycle:
           (profile.allowanceCycle as "monthly" | "semi_monthly" | "weekly" | "flexible") ?? "monthly",
         paydayWeekday: profile.paydayWeekday ?? 1,
@@ -103,6 +106,13 @@ export async function updateProfileAction(rawInput: UpdateProfileInput) {
       return { success: false, error: "Pengguna belum login" };
     }
 
+    const resolvedFirstInstallment =
+      input.firstInstallmentAmount === undefined
+        ? undefined
+        : input.firstInstallmentAmount !== null && input.firstInstallmentAmount > 0
+        ? BigInt(Math.round(input.firstInstallmentAmount))
+        : null;
+
     await db
       .insert(profiles)
       .values({
@@ -110,8 +120,9 @@ export async function updateProfileAction(rawInput: UpdateProfileInput) {
         name: input.name,
         email: user.email || null,
         monthlyAllowance: BigInt(input.monthlyAllowance),
+        firstInstallmentAmount: resolvedFirstInstallment ?? null,
         paydayDay: input.paydayDay,
-        secondPaydayDay: input.secondPaydayDay ?? 15,
+        secondPaydayDay: input.secondPaydayDay !== undefined ? input.secondPaydayDay : null,
         allowanceCycle: input.allowanceCycle || "monthly",
         paydayWeekday: input.paydayWeekday ?? 1,
         reserveMode: input.reserveMode || "none",
@@ -130,6 +141,9 @@ export async function updateProfileAction(rawInput: UpdateProfileInput) {
           name: input.name,
           email: user.email || undefined,
           monthlyAllowance: BigInt(input.monthlyAllowance),
+          ...(resolvedFirstInstallment !== undefined
+            ? { firstInstallmentAmount: resolvedFirstInstallment }
+            : {}),
           paydayDay: input.paydayDay,
           ...(input.secondPaydayDay !== undefined ? { secondPaydayDay: input.secondPaydayDay } : {}),
           ...(input.allowanceCycle !== undefined ? { allowanceCycle: input.allowanceCycle } : {}),

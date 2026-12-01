@@ -76,3 +76,76 @@ test("3. Periode Jatah Kategori terpisah rapi antara termin 1 dan termin 2 pada 
   assert.equal(prev.periodEnd, "2026-11-14");
   assert.equal(prev.cycleDays, 14);
 });
+
+test("4. Kiriman bertahap 1,5jt dulu + 500rb menyusul belum pasti tanggalnya: hitung hari penuh sampai bulan depan", () => {
+  const day1 = new Date("2026-11-01T05:00:00.000Z");
+  const remFullCycle = calculateRemainingDays(day1, 1, "semi_monthly", 1, null);
+  assert.equal(remFullCycle, 30);
+
+  // Saldo riil baru 1.500.000 (500.000 belum datang) -> 1.500.000 / 30 = 50.000/hari
+  const limitInitial = calculateAdaptiveDailyLimit(1_500_000, remFullCycle, "none", 0, 0);
+  assert.equal(limitInitial.dailyLimit, 50_000);
+
+  // Saat 500.000 benar-benar masuk di pertengahan bulan (tgl 16, sisa saldo 750.000 + 500.000)
+  const day16 = new Date("2026-11-16T05:00:00.000Z");
+  const remMid = calculateRemainingDays(day16, 1, "semi_monthly", 1, null);
+  assert.equal(remMid, 15);
+  const limitAfterSusulan = calculateAdaptiveDailyLimit(1_250_000, remMid, "none", 0, 0);
+  assert.equal(limitAfterSusulan.dailyLimit, Math.floor(1_250_000 / 15));
+
+  // Payday pada tgl 1 menyarankan 1.500.000, bukan 1.000.000 (bukan dibagi 2)
+  const payday1 = getScheduledPaydayInfo({
+    monthlyAllowance: 2_000_000,
+    firstInstallmentAmount: 1_500_000,
+    cycle: "semi_monthly",
+    today: day1,
+    paydayDay: 1,
+    secondPaydayDay: null,
+  });
+  assert.equal(payday1.isScheduledPayday, true);
+  assert.equal(payday1.suggestedAmount, 1_500_000);
+
+  // Tgl 15 tidak memicu payday palsu saat secondPaydayDay null
+  const day15 = new Date("2026-11-15T05:00:00.000Z");
+  const payday15 = getScheduledPaydayInfo({
+    monthlyAllowance: 2_000_000,
+    firstInstallmentAmount: 1_500_000,
+    cycle: "semi_monthly",
+    today: day15,
+    paydayDay: 1,
+    secondPaydayDay: null,
+  });
+  assert.equal(payday15.isScheduledPayday, false);
+
+  // Periode Pos Kategori tetap 1 bulan penuh bila tanggal susulan belum pasti
+  const curPeriod = getCyclePeriodInfo(day15, "semi_monthly", 1, 1, null);
+  assert.equal(curPeriod.periodStart, "2026-11-01");
+  assert.equal(curPeriod.periodEnd, "2026-11-30");
+  assert.equal(curPeriod.cycleDays, 30);
+});
+
+test("5. Kiriman bertahap tidak sama rata (1,5jt + 500rb) dengan tanggal ke-2 pasti", () => {
+  const day1 = new Date("2026-11-01T05:00:00.000Z");
+  const p1 = getScheduledPaydayInfo({
+    monthlyAllowance: 2_000_000,
+    firstInstallmentAmount: 1_500_000,
+    cycle: "semi_monthly",
+    today: day1,
+    paydayDay: 1,
+    secondPaydayDay: 15,
+  });
+  assert.equal(p1.suggestedAmount, 1_500_000);
+  assert.equal(p1.installmentNumber, 1);
+
+  const day15 = new Date("2026-11-15T05:00:00.000Z");
+  const p2 = getScheduledPaydayInfo({
+    monthlyAllowance: 2_000_000,
+    firstInstallmentAmount: 1_500_000,
+    cycle: "semi_monthly",
+    today: day15,
+    paydayDay: 1,
+    secondPaydayDay: 15,
+  });
+  assert.equal(p2.suggestedAmount, 500_000);
+  assert.equal(p2.installmentNumber, 2);
+});

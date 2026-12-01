@@ -60,8 +60,10 @@ export default function OnboardingPage() {
   // Step 2: Pola Siklus & Nominal
   const [allowanceCycle, setAllowanceCycle] = useState<AllowanceCycle>("monthly");
   const [allowance, setAllowance] = useState("1500000");
+  const [firstInstallment, setFirstInstallment] = useState("");
   const [payday, setPayday] = useState("1");
   const [secondPayday, setSecondPayday] = useState("15");
+  const [hasFixedSecondPayday, setHasFixedSecondPayday] = useState(true);
   const [paydayWeekday, setPaydayWeekday] = useState("1"); // 1 = Senin
 
   // Step 3: Saldo Riil Sekarang & Gaya Menyisihkan
@@ -89,6 +91,7 @@ export default function OnboardingPage() {
   };
 
   const parsedAllowance = parseInt(allowance.replace(/[^0-9]/g, "") || "0", 10);
+  const parsedFirstInstallment = parseInt(firstInstallment.replace(/[^0-9]/g, "") || "0", 10);
   const parsedBank = parseInt(bankBalance.replace(/[^0-9]/g, "") || "0", 10);
   const parsedEwallet = parseInt(ewalletBalance.replace(/[^0-9]/g, "") || "0", 10);
   const parsedCash = parseInt(cashBalance.replace(/[^0-9]/g, "") || "0", 10);
@@ -119,15 +122,25 @@ export default function OnboardingPage() {
 
   const previewCalc = useMemo(() => {
     const today = new Date();
+    const effectiveSecondPayday =
+      allowanceCycle === "semi_monthly"
+        ? hasFixedSecondPayday
+          ? parseInt(secondPayday || "15", 10)
+          : null
+        : parseInt(secondPayday || "15", 10);
     const days = calculateRemainingDays(
       today,
       parseInt(payday || "1", 10),
       allowanceCycle,
       parseInt(paydayWeekday || "1", 10),
-      parseInt(secondPayday || "15", 10)
+      effectiveSecondPayday
     );
     const defaultInstallmentAllowance =
-      allowanceCycle === "semi_monthly" ? Math.floor(parsedAllowance / 2) : parsedAllowance;
+      allowanceCycle === "semi_monthly"
+        ? parsedFirstInstallment > 0
+          ? Math.min(parsedAllowance, parsedFirstInstallment)
+          : Math.floor(parsedAllowance / 2)
+        : parsedAllowance;
     const baseBalance =
       totalInitialBalance > 0 || hasAnySavingsAccountMarked
         ? activeInitialBalance
@@ -142,12 +155,14 @@ export default function OnboardingPage() {
   }, [
     payday,
     secondPayday,
+    hasFixedSecondPayday,
     allowanceCycle,
     paydayWeekday,
     totalInitialBalance,
     activeInitialBalance,
     hasAnySavingsAccountMarked,
     parsedAllowance,
+    parsedFirstInstallment,
     resolvedReserve,
   ]);
 
@@ -162,9 +177,18 @@ export default function OnboardingPage() {
       const res = await saveOnboardingAction({
         name,
         monthlyAllowance: allowanceCycle === "flexible" ? totalInitialBalance : parsedAllowance,
+        firstInstallmentAmount:
+          allowanceCycle === "semi_monthly" && parsedFirstInstallment > 0
+            ? Math.min(parsedAllowance, parsedFirstInstallment)
+            : null,
         allowanceCycle,
         paydayDay: parseInt(payday || "1", 10),
-        secondPaydayDay: parseInt(secondPayday || "15", 10),
+        secondPaydayDay:
+          allowanceCycle === "semi_monthly"
+            ? hasFixedSecondPayday
+              ? parseInt(secondPayday || "15", 10)
+              : null
+            : parseInt(secondPayday || "15", 10),
         paydayWeekday: parseInt(paydayWeekday || "1", 10),
         reserveMode: resolvedReserve.mode,
         reserveValue: resolvedReserve.value,
@@ -277,8 +301,8 @@ export default function OnboardingPage() {
                 },
                 {
                   id: "semi_monthly" as AllowanceCycle,
-                  title: "2x Sebulan (Setengah-setengah)",
-                  desc: "Dikirim setengah dulu di awal, setengah lagi di tengah bulan",
+                  title: "Bertahap (2x / Menyusul)",
+                  desc: "Masuk sebagian dulu di awal, sisanya di pertengahan atau menyusul",
                   icon: Calendar,
                 },
                 {
@@ -345,7 +369,7 @@ export default function OnboardingPage() {
                     {allowanceCycle === "weekly"
                       ? "Nominal Bekal per Minggu"
                       : allowanceCycle === "semi_monthly"
-                      ? "Total Kiriman per Bulan (Dibagi 2 Termin)"
+                      ? "Total Target Kiriman per Bulan"
                       : "Nominal Kiriman per Bulan"}
                   </label>
                   <div className="relative flex items-center bg-card border border-border rounded-xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-accent">
@@ -360,9 +384,31 @@ export default function OnboardingPage() {
                     />
                   </div>
                   {allowanceCycle === "semi_monthly" && (
-                    <p className="text-xs text-muted-foreground">
-                      Setengah awal (~{formatRupiah(Math.floor(parsedAllowance / 2))}), lalu setengah lagi di pertengahan bulan.
-                    </p>
+                    <div className="space-y-2 pt-2">
+                      <label className="text-xs font-bold text-foreground">
+                        Nominal Tahap Ke-1 yang Biasa Masuk Duluan (Opsional)
+                      </label>
+                      <div className="relative flex items-center bg-card border border-border rounded-xl px-3.5 py-2 focus-within:ring-2 focus-within:ring-accent">
+                        <span className="text-xs font-black text-muted-foreground mr-2">Rp</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={formatNumInput(firstInstallment)}
+                          onChange={(e) => setFirstInstallment(e.target.value.replace(/[^0-9]/g, ""))}
+                          placeholder={
+                            parsedAllowance > 0
+                              ? Math.floor(parsedAllowance / 2).toLocaleString("id-ID")
+                              : "1.500.000"
+                          }
+                          className="w-full bg-transparent text-foreground text-base sm:text-sm font-bold focus:outline-none"
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {parsedFirstInstallment > 0 && parsedFirstInstallment < parsedAllowance
+                          ? `Tahap ke-1: ${formatRupiah(parsedFirstInstallment)}, sisa susulan ${formatRupiah(parsedAllowance - parsedFirstInstallment)}.`
+                          : `Kosongkan bila dibagi rata (~${formatRupiah(Math.floor(parsedAllowance / 2))} per termin).`}
+                      </p>
+                    </div>
                   )}
                 </div>
 
@@ -384,7 +430,7 @@ export default function OnboardingPage() {
                     </select>
                   </div>
                 ) : allowanceCycle === "semi_monthly" ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-3">
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-foreground">
                         Tanggal Kiriman Ke-1
@@ -401,22 +447,59 @@ export default function OnboardingPage() {
                         ))}
                       </select>
                     </div>
+
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-foreground">
-                        Tanggal Kiriman Ke-2
+                        Jadwal Kiriman Susulan (Ke-2)
                       </label>
-                      <select
-                        value={secondPayday}
-                        onChange={(e) => setSecondPayday(e.target.value)}
-                        className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-card border border-border text-foreground text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent"
-                      >
-                        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                          <option key={d} value={d}>
-                            Tanggal {d}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setHasFixedSecondPayday(true)}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                            hasFixedSecondPayday
+                              ? "bg-accent text-[#1F1F1F] border-accent"
+                              : "bg-card text-muted-foreground border-border hover:text-foreground"
+                          }`}
+                        >
+                          Tanggal Pasti
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHasFixedSecondPayday(false)}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                            !hasFixedSecondPayday
+                              ? "bg-accent text-[#1F1F1F] border-accent"
+                              : "bg-card text-muted-foreground border-border hover:text-foreground"
+                          }`}
+                        >
+                          Menyusul / Belum Pasti
+                        </button>
+                      </div>
                     </div>
+
+                    {hasFixedSecondPayday ? (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-foreground">
+                          Tanggal Kiriman Ke-2
+                        </label>
+                        <select
+                          value={secondPayday}
+                          onChange={(e) => setSecondPayday(e.target.value)}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-card border border-border text-foreground text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent"
+                        >
+                          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                            <option key={d} value={d}>
+                              Tanggal {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground bg-card border border-border rounded-xl p-3 leading-relaxed">
+                        Batas harian hanya membagi uang yang sudah benar-benar masuk sampai bulan depan. Saat susulan datang dan dicatat, batas harian otomatis menyesuaikan.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-1.5">

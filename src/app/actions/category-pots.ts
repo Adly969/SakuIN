@@ -198,7 +198,7 @@ export async function getBudgetsWorkspaceAction(): Promise<{
 
     const allowance = Number(userProfile?.monthlyAllowance || 0);
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
@@ -562,7 +562,7 @@ export async function saveCategoryPotsBatchAction(rawInput: z.infer<typeof saveB
 
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 
@@ -836,7 +836,7 @@ export async function reusePreviousPeriodPotsAction(): Promise<{
 
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 
@@ -958,7 +958,7 @@ export async function shiftCategoryPotAction(
 
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const periodInfo = getCyclePeriodInfo(new Date(), allowanceCycle, paydayDay, paydayWeekday, secondPaydayDay);
 

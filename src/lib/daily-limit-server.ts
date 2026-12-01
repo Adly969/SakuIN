@@ -80,7 +80,7 @@ export async function evaluateCategoryBudgetForUser(
   if (activePot) {
     const cycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const periodInfo = getCyclePeriodInfo(new Date(), cycle, paydayDay, paydayWeekday, secondPaydayDay);
 
@@ -218,7 +218,7 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
         cycle: (p?.allowanceCycle as AllowanceCycle) || "monthly",
         paydayDay: p?.paydayDay || 1,
         paydayWeekday: p?.paydayWeekday ?? 1,
-        secondPaydayDay: p?.secondPaydayDay || 15,
+        secondPaydayDay: p?.secondPaydayDay ?? null,
       })
     ),
   ]);
@@ -227,8 +227,10 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
   const effectiveTodayStartLockedTotal = lockedTotal + lockedCatDeduction.todayStartRemaining;
 
   const allowance = Number(userProfile?.monthlyAllowance || 0);
+  const firstInstallmentAmount =
+    userProfile?.firstInstallmentAmount != null ? Number(userProfile.firstInstallmentAmount) : null;
   const paydayDay = userProfile?.paydayDay || 1;
-  const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+  const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
   const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
   const paydayWeekday = userProfile?.paydayWeekday ?? 1;
   const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
@@ -263,9 +265,16 @@ export async function evaluateDailyLimitForUser(userId: string): Promise<DailyLi
     userAccounts.some((a) => Number(a.balance || 0) !== 0) ||
     userTransactions.some((t) => Boolean(t.accountId));
 
+  const initialAllowanceBase =
+    allowanceCycle === "semi_monthly" &&
+    firstInstallmentAmount !== null &&
+    firstInstallmentAmount > 0 &&
+    firstInstallmentAmount < allowance
+      ? firstInstallmentAmount
+      : allowance;
   const remainingBudget = Math.max(
     0,
-    allowance + totalIncomeMonth - totalExpenseMonth - Math.max(0, totalSavedMonth)
+    initialAllowanceBase + totalIncomeMonth - totalExpenseMonth - Math.max(0, totalSavedMonth)
   );
   const currentAvailableBalance = hasAccountsData
     ? Math.max(0, totalAccountsBalance)

@@ -75,7 +75,7 @@ export function getCyclePeriodInfo(
   cycle: AllowanceCycle = "monthly",
   paydayDay: number = 1,
   paydayWeekday: number = 1,
-  secondPaydayDay: number = 15
+  secondPaydayDay: number | null = 15
 ): CyclePeriodInfo {
   const { year, monthIndex: month, day } = getJakartaCalendarParts(today);
   const startTodayUtcMs = Date.UTC(year, month, day);
@@ -115,7 +115,12 @@ export function getCyclePeriodInfo(
     };
   }
 
-  if (cycle === "semi_monthly") {
+  if (
+    cycle === "semi_monthly" &&
+    secondPaydayDay !== null &&
+    secondPaydayDay !== undefined &&
+    secondPaydayDay > 0
+  ) {
     const [d1, d2] = getClampedSemiMonthlyDays(year, month, paydayDay, secondPaydayDay);
     if (d1 !== d2) {
       let startDate: Date;
@@ -584,7 +589,7 @@ export function getPreviousCyclePeriodInfo(
   cycle: AllowanceCycle = "monthly",
   paydayDay: number = 1,
   paydayWeekday: number = 1,
-  secondPaydayDay: number = 15
+  secondPaydayDay: number | null = 15
 ): CyclePeriodInfo {
   const current = getCyclePeriodInfo(today, cycle, paydayDay, paydayWeekday, secondPaydayDay);
   const [y, m, d] = current.periodStart.split("-").map((n) => parseInt(n, 10));

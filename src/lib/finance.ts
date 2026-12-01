@@ -303,15 +303,19 @@ export function getClampedSemiMonthlyDays(
 
 /**
  * Menentukan apakah hari ini jadwal kiriman dan berapa nominal yang disarankan per termin.
- * Untuk siklus `semi_monthly`, kiriman bulanan dibagi menjadi 2 termin (setengah awal & setengah akhir).
+ * Untuk siklus `semi_monthly` (Bertahap):
+ * - Bila `firstInstallmentAmount` diisi (> 0), tahap ke-1 memakai nominal tsb dan tahap ke-2 memakai sisa target bulanan.
+ * - Bila `secondPaydayDay` null/kosong (susulan belum pasti tanggalnya), hanya tanggal ke-1 yang memicu pengingat.
  */
 export function getScheduledPaydayInfo(params: {
   monthlyAllowance: number;
   cycle: AllowanceCycle;
   today?: Date;
   paydayDay?: number;
-  secondPaydayDay?: number;
+  secondPaydayDay?: number | null;
   paydayWeekday?: number;
+  firstInstallmentAmount?: number | null;
+  receivedThisCycle?: number;
 }): {
   isScheduledPayday: boolean;
   suggestedAmount: number;
@@ -325,6 +329,8 @@ export function getScheduledPaydayInfo(params: {
     paydayDay = 1,
     secondPaydayDay = 15,
     paydayWeekday = 1,
+    firstInstallmentAmount = null,
+    receivedThisCycle,
   } = params;
 
   const safeAllowance = Math.max(0, Math.round(monthlyAllowance || 0));
@@ -349,6 +355,28 @@ export function getScheduledPaydayInfo(params: {
   }
 
   if (cycle === "semi_monthly") {
+    const hasExplicitFirst =
+      typeof firstInstallmentAmount === "number" && firstInstallmentAmount > 0;
+    const firstAmount = hasExplicitFirst
+      ? Math.min(safeAllowance, Math.round(firstInstallmentAmount))
+      : Math.floor(safeAllowance / 2);
+
+    const maxD = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+    if (secondPaydayDay === null || secondPaydayDay === undefined || secondPaydayDay <= 0) {
+      const clampedFirst = Math.min(Math.max(1, paydayDay), maxD);
+      return {
+        isScheduledPayday: day === clampedFirst,
+        suggestedAmount: firstAmount,
+        installmentNumber: day === clampedFirst ? 1 : null,
+        installmentLabel:
+          day === clampedFirst
+            ? hasExplicitFirst
+              ? "Kiriman tahap ke-1"
+              : "Kiriman ke-1 (tahap awal)"
+            : null,
+      };
+    }
+
     const [d1, d2] = getClampedSemiMonthlyDays(year, monthIndex, paydayDay, secondPaydayDay);
     if (d1 === d2) {
       return {
@@ -359,30 +387,37 @@ export function getScheduledPaydayInfo(params: {
       };
     }
 
-    const firstHalf = Math.floor(safeAllowance / 2);
-    const secondHalf = safeAllowance - firstHalf;
+    const secondFallback = Math.max(0, safeAllowance - firstAmount);
+    const secondSuggested =
+      !hasExplicitFirst && typeof receivedThisCycle === "number" && receivedThisCycle > 0
+        ? Math.max(0, safeAllowance - Math.round(receivedThisCycle))
+        : secondFallback;
 
     if (day === d1) {
       return {
         isScheduledPayday: true,
-        suggestedAmount: firstHalf,
+        suggestedAmount: firstAmount,
         installmentNumber: 1,
-        installmentLabel: "Kiriman ke-1 (setengah awal bulan)",
+        installmentLabel: hasExplicitFirst
+          ? "Kiriman tahap ke-1"
+          : "Kiriman ke-1 (setengah awal bulan)",
       };
     }
 
     if (day === d2) {
       return {
         isScheduledPayday: true,
-        suggestedAmount: secondHalf,
+        suggestedAmount: secondSuggested,
         installmentNumber: 2,
-        installmentLabel: "Kiriman ke-2 (setengah pertengahan bulan)",
+        installmentLabel: hasExplicitFirst
+          ? "Kiriman tahap ke-2 (susulan)"
+          : "Kiriman ke-2 (setengah pertengahan bulan)",
       };
     }
 
     return {
       isScheduledPayday: false,
-      suggestedAmount: firstHalf,
+      suggestedAmount: firstAmount,
       installmentNumber: null,
       installmentLabel: null,
     };
@@ -406,7 +441,7 @@ export function calculateRemainingDays(
   paydayDay: number = 1,
   cycle: AllowanceCycle = "monthly",
   paydayWeekday: number = 1,
-  secondPaydayDay: number = 15
+  secondPaydayDay: number | null = 15
 ): number {
   const { year: currentYear, monthIndex: currentMonth, day: currentDay, weekday: currentWeekday } =
     getJakartaCalendarParts(today);
@@ -429,7 +464,12 @@ export function calculateRemainingDays(
 
   const startMs = Date.UTC(currentYear, currentMonth, currentDay);
 
-  if (cycle === "semi_monthly") {
+  if (
+    cycle === "semi_monthly" &&
+    secondPaydayDay !== null &&
+    secondPaydayDay !== undefined &&
+    secondPaydayDay > 0
+  ) {
     const [d1, d2] = getClampedSemiMonthlyDays(currentYear, currentMonth, paydayDay, secondPaydayDay);
     if (d1 !== d2) {
       let targetMs: number;

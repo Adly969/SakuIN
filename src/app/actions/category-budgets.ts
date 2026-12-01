@@ -112,7 +112,7 @@ export async function getCategoryBudgetsAction(rawMonthKey?: string) {
     const isCurrentMonthView = monthKey === currentMonthKey;
     const cycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
     const reserveValue = Number(userProfile?.reserveValue || 0);

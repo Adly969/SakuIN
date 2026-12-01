@@ -57,8 +57,10 @@ export async function getDashboardDataAction() {
     }
 
     const allowance = Number(userProfile?.monthlyAllowance || 0);
+    const firstInstallmentAmount =
+      userProfile?.firstInstallmentAmount != null ? Number(userProfile.firstInstallmentAmount) : null;
     const paydayDay = userProfile?.paydayDay || 1;
-    const secondPaydayDay = userProfile?.secondPaydayDay || 15;
+    const secondPaydayDay = userProfile?.secondPaydayDay ?? null;
     const allowanceCycle = (userProfile?.allowanceCycle as AllowanceCycle) || "monthly";
     const paydayWeekday = userProfile?.paydayWeekday ?? 1;
     const reserveMode = (userProfile?.reserveMode as ReserveMode) || "none";
@@ -202,10 +204,17 @@ export async function getDashboardDataAction() {
         userTransactions.some((t) => Boolean(t.accountId));
     }
 
-    // Sisa anggaran bulanan (Uang Kiriman + Pemasukan - Pengeluaran - Setoran Tabungan)
+    // Sisa anggaran bulanan (jika bertahap & akun belum diset, pakai nominal tahap ke-1 dulu)
+    const initialAllowanceBase =
+      allowanceCycle === "semi_monthly" &&
+      firstInstallmentAmount !== null &&
+      firstInstallmentAmount > 0 &&
+      firstInstallmentAmount < allowance
+        ? firstInstallmentAmount
+        : allowance;
     const remainingBudget = Math.max(
       0,
-      allowance + totalIncome - totalExpense - Math.max(0, totalSavedMonth)
+      initialAllowanceBase + totalIncome - totalExpense - Math.max(0, totalSavedMonth)
     );
 
     // Saldo Utama: jika user menggunakan Multi-Rekening, gunakan total seluruh saldo rekening/e-wallet/dompet fisik
@@ -474,6 +483,18 @@ export async function getDashboardDataAction() {
     }
 
     const { day: jakartaDay, weekday: jakartaWeekday } = getJakartaDayAndWeekday(today);
+    const receivedBeforeTodayInStage1 =
+      allowanceCycle === "semi_monthly" && secondPaydayDay !== null
+        ? userTransactions
+            .filter(
+              (tx) =>
+                tx.type === "income" &&
+                tx.occurredOn &&
+                tx.occurredOn >= prevPeriodInfo.periodStart &&
+                tx.occurredOn < todayKey
+            )
+            .reduce((sum, tx) => sum + Number(tx.amount || 0), 0)
+        : 0;
     const scheduledPayday = getScheduledPaydayInfo({
       monthlyAllowance: allowance,
       cycle: allowanceCycle,
@@ -481,6 +502,8 @@ export async function getDashboardDataAction() {
       paydayDay,
       secondPaydayDay,
       paydayWeekday,
+      firstInstallmentAmount,
+      receivedThisCycle: receivedBeforeTodayInStage1,
     });
     const isPayday =
       allowanceCycle === "weekly"
@@ -736,6 +759,7 @@ export async function getDashboardDataAction() {
         dateInfo,
         userName: displayName,
         allowance,
+        firstInstallmentAmount,
         totalExpense,
         totalSavedMonth,
         budgetUsedPercent,

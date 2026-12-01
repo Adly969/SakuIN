@@ -19,6 +19,12 @@ const onboardingSchema = z.object({
     .number()
     .min(0, "Nominal uang kiriman tidak boleh negatif")
     .max(100000000, "Nominal melebihi batas wajar"),
+  firstInstallmentAmount: z
+    .number()
+    .min(0, "Nominal kiriman tahap pertama tidak boleh negatif")
+    .max(100000000, "Nominal melebihi batas wajar")
+    .nullable()
+    .optional(),
   allowanceCycle: z.enum(["monthly", "semi_monthly", "weekly", "flexible"]).default("monthly"),
   paydayDay: z
     .number()
@@ -31,7 +37,8 @@ const onboardingSchema = z.object({
     .int("Tanggal kiriman kedua harus berupa bilangan bulat")
     .min(1, "Tanggal kiriman kedua minimal 1")
     .max(31, "Tanggal kiriman kedua maksimal 31")
-    .default(15),
+    .nullable()
+    .optional(),
   paydayWeekday: z.number().int().min(0).max(6).default(1),
   reserveMode: z.enum(["none", "daily_fixed", "percent", "daily_cap"]).default("none"),
   reserveValue: z.number().min(0).max(100000000).default(0),
@@ -72,6 +79,17 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
       where: eq(profiles.id, userId),
     });
 
+    const resolvedFirstInstallment =
+      input.allowanceCycle === "semi_monthly" &&
+      input.firstInstallmentAmount != null &&
+      input.firstInstallmentAmount > 0
+        ? BigInt(Math.round(input.firstInstallmentAmount))
+        : null;
+    const resolvedSecondPayday =
+      input.allowanceCycle === "semi_monthly"
+        ? input.secondPaydayDay ?? null
+        : input.secondPaydayDay ?? 15;
+
     if (existing) {
       await db
         .update(profiles)
@@ -79,8 +97,9 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
           name: input.name,
           email: user?.email || existing.email,
           monthlyAllowance: BigInt(input.monthlyAllowance),
+          firstInstallmentAmount: resolvedFirstInstallment,
           paydayDay: input.paydayDay,
-          secondPaydayDay: input.secondPaydayDay,
+          secondPaydayDay: resolvedSecondPayday,
           allowanceCycle: input.allowanceCycle,
           paydayWeekday: input.paydayWeekday,
           reserveMode: input.reserveMode,
@@ -95,8 +114,9 @@ export async function saveOnboardingAction(rawInput: SaveOnboardingInput) {
         name: input.name,
         email: user?.email || null,
         monthlyAllowance: BigInt(input.monthlyAllowance),
+        firstInstallmentAmount: resolvedFirstInstallment,
         paydayDay: input.paydayDay,
-        secondPaydayDay: input.secondPaydayDay,
+        secondPaydayDay: resolvedSecondPayday,
         allowanceCycle: input.allowanceCycle,
         paydayWeekday: input.paydayWeekday,
         reserveMode: input.reserveMode,

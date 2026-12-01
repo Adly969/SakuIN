@@ -135,11 +135,12 @@ interface DashboardData {
   };
   userName: string;
   allowance: number;
+  firstInstallmentAmount?: number | null;
   totalExpense: number;
   totalSavedMonth: number;
   budgetUsedPercent: number;
   paydayDay: number;
-  secondPaydayDay?: number;
+  secondPaydayDay?: number | null;
   allowanceCycle?: AllowanceCycle;
   paydayWeekday?: number;
   reserveMode?: ReserveMode;
@@ -1009,7 +1010,9 @@ export default function DashboardPage() {
                   {dashboardData?.allowanceCycle === "weekly"
                     ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari (${INDONESIAN_DAYS[dashboardData?.paydayWeekday ?? 1]})`
                     : dashboardData?.allowanceCycle === "semi_monthly"
-                    ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari (tgl ${dashboardData?.paydayDay ?? 1} & ${dashboardData?.secondPaydayDay ?? 15})`
+                    ? dashboardData?.secondPaydayDay != null
+                      ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari (tgl ${dashboardData?.paydayDay ?? 1} & ${dashboardData.secondPaydayDay})`
+                      : `Sisa ${dashboardData?.remainingDays ?? "..."} hari (tgl ${dashboardData?.paydayDay ?? 1} + susulan)`
                     : dashboardData?.allowanceCycle === "flexible"
                     ? `Sisa ${dashboardData?.remainingDays ?? "..."} hari`
                     : `Sisa ${dashboardData?.remainingDays ?? "..."} hari (tgl ${dashboardData?.paydayDay ?? 1})`}

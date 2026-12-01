@@ -21,6 +21,7 @@ export const profiles = pgTable("profiles", {
   email: text("email"),
   avatarUrl: text("avatar_url"),
   monthlyAllowance: bigint("monthly_allowance", { mode: "bigint" }).default(sql`0`),
+  firstInstallmentAmount: bigint("first_installment_amount", { mode: "bigint" }),
   paydayDay: integer("payday_day").default(1),
   secondPaydayDay: integer("second_payday_day").default(15),
   allowanceCycle: varchar("allowance_cycle", { length: 20 }).default("monthly"), // 'monthly' | 'semi_monthly' | 'weekly' | 'flexible'
